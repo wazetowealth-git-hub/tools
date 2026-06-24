@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sequence of Returns Risk Simulator</title>
+  <!-- Tailwind CSS CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts for premium typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* Scope styles so this embeds cleanly inside WordPress / Webflow / page builders */
+    #sorrs-app, #sorrs-app * { box-sizing: border-box; }
+    #sorrs-app { font-family: 'Plus Jakarta Sans', sans-serif; }
+    #sorrs-app input[type="range"] { -webkit-appearance: none; appearance: none; }
+    #sorrs-app input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 16px; height: 16px; border-radius: 9999px;
+      background: #3B82F6; cursor: pointer; border: 2px solid #0f172a;
+    }
+    #sorrs-app input[type="range"]::-moz-range-thumb {
+      width: 16px; height: 16px; border-radius: 9999px;
+      background: #3B82F6; cursor: pointer; border: 2px solid #0f172a;
+    }
+    #sorrs-app input[type="range"]:disabled::-webkit-slider-thumb { background: #475569; }
+    #sorrs-app .sorrs-fade { animation: sorrsFade 0.35s ease; }
+    @keyframes sorrsFade { from { opacity: 0; transform: translateY(4px);} to {opacity:1; transform: translateY(0);} }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen p-4 md:p-8">
+
+  <!-- ================= EMBEDDABLE WIDGET START ================= -->
+  <!-- To embed: copy everything between these markers into an HTML embed block, -->
+  <!-- and make sure Tailwind + Chart.js (the <link>/<script> tags in <head>) are loaded on the page. -->
+  <div id="sorrs-app" class="max-w-7xl mx-auto bg-gray-950 text-gray-100 rounded-2xl">
+
+    <!-- Header -->
+    <header class="mb-8 border-b border-gray-800 pb-6">
+      <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <span class="text-xs font-semibold tracking-widest text-blue-500 uppercase">Advanced Wealth Planning Tool</span>
+          <h1 class="text-3xl md:text-4xl font-extrabold text-white mt-1">Sequence of Returns Risk Simulator</h1>
+          <p class="text-gray-400 mt-2 max-w-3xl text-sm md:text-base">
+            See how the <em>timing</em> of market downturns impacts retirement longevity. Every path below experiences the
+            <strong class="text-white">exact same average returns</strong> over 30 years &mdash; only the order changes.
+            Then see how an <strong class="text-amber-300">indexed (IUL) crediting strategy</strong> with a 0% floor changes the outcome.
+          </p>
+        </div>
+        <div class="flex flex-col gap-2 w-full md:w-auto">
+          <button id="narrativeBtn" onclick="toggleNarrative()"
+            class="whitespace-nowrap px-4 py-2.5 text-sm font-bold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition flex items-center justify-center gap-2">
+            🎬 Start Guided Walkthrough
+          </button>
+          <button onclick="window.print()"
+            class="whitespace-nowrap px-4 py-2 text-xs font-semibold rounded-lg border border-gray-700 bg-gray-900 hover:bg-gray-800 text-gray-300 transition">
+            🖨️ Print / Save as PDF
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Narrative / Client-Facing Walkthrough Panel (hidden by default) -->
+    <div id="narrativePanel" class="hidden mb-8 bg-gradient-to-br from-blue-950 to-gray-900 border border-blue-800 rounded-2xl p-6">
+      <div class="flex items-start justify-between gap-4">
+        <div class="flex-1">
+          <div class="flex items-center gap-2 mb-2">
+            <span id="narrativeStepBadge" class="text-xs font-bold bg-blue-600 text-white rounded-full px-2.5 py-1">Step 1 of 6</span>
+            <span id="narrativeTitle" class="text-lg font-bold text-white">Welcome</span>
+          </div>
+          <p id="narrativeBody" class="text-sm text-blue-100 leading-relaxed max-w-3xl"></p>
+        </div>
+        <button onclick="toggleNarrative()" class="text-gray-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="flex items-center justify-between mt-5">
+        <div class="flex gap-1.5" id="narrativeDots"></div>
+        <div class="flex gap-2">
+          <button id="narrativePrev" onclick="narrativeStep(-1)" class="px-4 py-2 text-xs font-bold rounded-lg border border-gray-600 bg-gray-800 hover:bg-gray-700 text-gray-200 transition">← Back</button>
+          <button id="narrativeNext" onclick="narrativeStep(1)" class="px-4 py-2 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition">Next →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Workspace Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+      <!-- Left Panel: Controls -->
+      <section class="lg:col-span-4 bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col gap-5">
+        <h2 class="text-lg font-bold text-white border-b border-gray-800 pb-3 flex items-center gap-2">
+          <span>⚙️</span> Customize Inputs
+        </h2>
+
+        <!-- Starting Capital -->
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <label for="portfolioVal" class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Starting Portfolio ($)</label>
+            <span id="portfolioValLabel" class="text-sm font-bold text-blue-400">$1,000,000</span>
+          </div>
+          <input type="range" id="portfolioVal" min="250000" max="3000000" step="50000" value="1000000" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+        </div>
+
+        <!-- Annual Withdrawal -->
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <label for="withdrawalVal" class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Initial Annual Outflow ($)</label>
+            <span id="withdrawalValLabel" class="text-sm font-bold text-blue-400">$40,000 (4.0%)</span>
+          </div>
+          <input type="range" id="withdrawalVal" min="0" max="200000" step="5000" value="40000" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+        </div>
+
+        <!-- Inflation Rate -->
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <label for="inflationVal" class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Annual Inflation (%)</label>
+            <span id="inflationValLabel" class="text-sm font-bold text-blue-400">2.5%</span>
+          </div>
+          <input type="range" id="inflationVal" min="0" max="6" step="0.1" value="2.5" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+        </div>
+
+        <!-- Base Growth Return -->
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <label for="returnVal" class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Normal Market Return (%)</label>
+            <span id="returnValLabel" class="text-sm font-bold text-blue-400">6.00%</span>
+          </div>
+          <input type="range" id="returnVal" min="3" max="10" step="0.25" value="6.0" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+        </div>
+
+        <!-- Horizon -->
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <label for="horizonVal" class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Time Horizon (Years)</label>
+            <span id="horizonValLabel" class="text-sm font-bold text-blue-400">30</span>
+          </div>
+          <input type="range" id="horizonVal" min="15" max="40" step="1" value="30" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+        </div>
+
+        <!-- Shock Severity -->
+        <div>
+          <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider block mb-2">Downturn Shock Severity</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="setShock(-15)" id="shockLow" class="py-2 text-xs font-bold rounded-lg border border-gray-700 bg-gray-800 text-gray-300 hover:bg-gray-700 transition">Mild<br>-15%</button>
+            <button onclick="setShock(-25)" id="shockMed" class="py-2 text-xs font-bold rounded-lg border border-blue-500 bg-blue-950 text-blue-300 transition">Deep<br>-25%</button>
+            <button onclick="setShock(-35)" id="shockHigh" class="py-2 text-xs font-bold rounded-lg border border-gray-700 bg-gray-800 text-gray-300 hover:bg-gray-700 transition">Severe<br>-35%</button>
+          </div>
+        </div>
+
+        <!-- Cash Buffer Shield -->
+        <div class="bg-gray-950 p-4 border border-gray-800 rounded-xl">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center gap-1.5">🛡️ Cash Buffer Shield</h3>
+              <p class="text-xs text-gray-400 mt-0.5 leading-relaxed">
+                Carves out 3 years of expenses into safe cash. Spends cash &mdash; not stocks &mdash; during down years.
+              </p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer ml-2">
+              <input type="checkbox" id="bufferToggle" class="sr-only peer" onchange="calculateAll()">
+              <div class="w-11 h-6 bg-gray-800 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-300 after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- IUL Indexed Strategy -->
+        <div class="bg-amber-950/30 p-4 border border-amber-800/60 rounded-xl">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-bold text-amber-200 flex items-center gap-1.5">📊 Indexed (IUL) Strategy</h3>
+              <p class="text-xs text-amber-100/70 mt-0.5 leading-relaxed">
+                Same early-crash timing, but crediting has a <strong>floor</strong> (no negative years) and a <strong>cap</strong>.
+              </p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer ml-2">
+              <input type="checkbox" id="iulToggle" class="sr-only peer" checked onchange="calculateAll()">
+              <div class="w-11 h-6 bg-gray-800 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-300 after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+            </label>
+          </div>
+
+          <div id="iulControls" class="space-y-3">
+            <div>
+              <div class="flex justify-between items-center mb-1">
+                <label for="iulCap" class="text-[11px] font-semibold text-amber-200/80 uppercase tracking-wider">Annual Cap</label>
+                <span id="iulCapLabel" class="text-xs font-bold text-amber-300">9.0%</span>
+              </div>
+              <input type="range" id="iulCap" min="4" max="15" step="0.5" value="9" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+            </div>
+            <div>
+              <div class="flex justify-between items-center mb-1">
+                <label for="iulFloor" class="text-[11px] font-semibold text-amber-200/80 uppercase tracking-wider">Floor</label>
+                <span id="iulFloorLabel" class="text-xs font-bold text-amber-300">0.0%</span>
+              </div>
+              <input type="range" id="iulFloor" min="0" max="3" step="0.25" value="0" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+            </div>
+            <div>
+              <div class="flex justify-between items-center mb-1">
+                <label for="iulPar" class="text-[11px] font-semibold text-amber-200/80 uppercase tracking-wider">Participation Rate</label>
+                <span id="iulParLabel" class="text-xs font-bold text-amber-300">100%</span>
+              </div>
+              <input type="range" id="iulPar" min="50" max="150" step="5" value="100" class="w-full h-1.5 bg-gray-800 rounded-lg cursor-pointer">
+            </div>
+          </div>
+        </div>
+
+        <button onclick="resetInputs()" class="text-xs font-semibold text-gray-400 hover:text-white underline self-start mt-1">↺ Reset to defaults</button>
+      </section>
+
+      <!-- Right Panel: Output & Visuals -->
+      <main class="lg:col-span-8 flex flex-col gap-6">
+
+        <!-- Scoreboard Metrics -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-gray-900 border border-red-950/50 p-4 rounded-xl flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-red-400 uppercase tracking-wider">Early Crash</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+            </div>
+            <p class="text-2xl font-black text-white" id="earlyOutcomeText">&mdash;</p>
+            <p class="text-xs text-gray-400 mt-1" id="earlySubtext">Vulnerable to liquidation loss.</p>
+          </div>
+
+          <div class="bg-gray-900 border border-green-950/50 p-4 rounded-xl flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-green-400 uppercase tracking-wider">Late Crash</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>
+            </div>
+            <p class="text-2xl font-black text-white" id="lateOutcomeText">&mdash;</p>
+            <p class="text-xs text-gray-400 mt-1" id="lateSubtext">Compounding works unbothered.</p>
+          </div>
+
+          <div class="bg-gray-900 border border-amber-800/50 p-4 rounded-xl flex flex-col justify-between" id="iulCard">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-amber-300 uppercase tracking-wider">Indexed (IUL)</span>
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            </div>
+            <p class="text-2xl font-black text-white" id="iulOutcomeText">&mdash;</p>
+            <p class="text-xs text-gray-400 mt-1" id="iulSubtext">Early crash, but floored at 0%.</p>
+          </div>
+
+          <div class="bg-gray-900 border border-gray-800 p-4 rounded-xl flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-xs font-semibold text-blue-400 uppercase tracking-wider">Sequence Gap</span>
+              <span class="text-xs text-gray-500 font-bold" id="gapHorizonLabel">Year 30</span>
+            </div>
+            <p class="text-2xl font-black text-white" id="gapOutcomeText">&mdash;</p>
+            <p class="text-xs text-gray-400 mt-1">Early vs. Late, same avg. return.</p>
+          </div>
+        </div>
+
+        <!-- Primary Chart -->
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl p-4 md:p-6 flex-1 flex flex-col justify-between">
+          <div class="flex justify-between items-center mb-4 flex-wrap gap-2">
+            <h3 class="text-base font-bold text-white flex items-center gap-1.5">📈 Portfolio Value Over Time</h3>
+            <span class="text-xs text-gray-500 italic">Nominal dollars · withdrawals rise with inflation</span>
+          </div>
+          <div class="relative w-full h-[320px] md:h-[400px]">
+            <canvas id="simulationChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Average-return proof banner -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 flex items-center gap-3">
+          <span class="text-xl">🧮</span>
+          <p class="text-xs text-gray-300 leading-relaxed">
+            <strong class="text-white">Apples to apples:</strong>
+            <span id="proofText">Both market paths share an identical arithmetic average of — and geometric average of —. Only the order of returns differs.</span>
+          </p>
+        </div>
+
+        <!-- Strategy Note -->
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+          <h4 class="text-sm font-bold text-white mb-2">📋 Why timing &mdash; and a floor &mdash; matter:</h4>
+          <p class="text-xs text-gray-400 leading-relaxed">
+            In the <strong class="text-red-400">Early Crash</strong> path, withdrawing from a shrinking account locks in permanent losses you can never recover.
+            The <strong class="text-green-400">Late Crash</strong> path compounds for decades first, so the same crash only trims a large balance.
+            The <strong class="text-amber-300">Indexed (IUL)</strong> path takes the <em>same bad early timing</em>, but a 0% floor means down years credit zero instead of &minus;25% &mdash;
+            sidestepping the very losses that sink the early-crash portfolio (in exchange for a growth cap in up years).
+          </p>
+          <p class="text-[11px] text-gray-600 mt-3 leading-relaxed">
+            Illustrative and educational only. Simplifies real IUL mechanics (e.g., monthly/point-to-point segments, policy charges, COI, loan/withdrawal rules, and carrier cap changes are not modeled). Not financial, tax, or insurance advice.
+          </p>
+        </div>
+
+      </main>
+    </div>
+  </div>
+  <!-- ================= EMBEDDABLE WIDGET END ================= -->
+
+  <script>
+    // ---------- State ----------
+    let selectedShock = -25;
+    let chartInstance = null;
+    let narrativeActive = false;
+    let narrativeIndex = 0;
+
+    // ---------- DOM ----------
+    const el = id => document.getElementById(id);
+    const portfolioValEl = el('portfolioVal');
+    const withdrawalValEl = el('withdrawalVal');
+    const inflationValEl = el('inflationVal');
+    const returnValEl = el('returnVal');
+    const horizonValEl = el('horizonVal');
+    const bufferToggleEl = el('bufferToggle');
+    const iulToggleEl = el('iulToggle');
+    const iulCapEl = el('iulCap');
+    const iulFloorEl = el('iulFloor');
+    const iulParEl = el('iulPar');
+
+    [portfolioValEl, withdrawalValEl, inflationValEl, returnValEl, horizonValEl,
+     iulCapEl, iulFloorEl, iulParEl].forEach(e => {
+      e.addEventListener('input', () => { updateLabels(); calculateAll(); });
+    });
+    iulToggleEl.addEventListener('change', () => {
+      el('iulControls').style.opacity = iulToggleEl.checked ? '1' : '0.4';
+    });
+
+    function setShock(val) {
+      selectedShock = val;
+      ['shockLow', 'shockMed', 'shockHigh'].forEach(id => {
+        el(id).className = "py-2 text-xs font-bold rounded-lg border border-gray-700 bg-gray-800 text-gray-300 hover:bg-gray-700 transition";
+      });
+      let targetId = val === -15 ? "shockLow" : val === -35 ? "shockHigh" : "shockMed";
+      el(targetId).className = "py-2 text-xs font-bold rounded-lg border border-blue-500 bg-blue-950 text-blue-300 transition";
+      calculateAll();
+    }
+
+    function resetInputs() {
+      portfolioValEl.value = 1000000;
+      withdrawalValEl.value = 40000;
+      inflationValEl.value = 2.5;
+      returnValEl.value = 6.0;
+      horizonValEl.value = 30;
+      bufferToggleEl.checked = false;
+      iulToggleEl.checked = true;
+      iulCapEl.value = 9;
+      iulFloorEl.value = 0;
+      iulParEl.value = 100;
+      el('iulControls').style.opacity = '1';
+      setShock(-25); // also triggers calculateAll
+      updateLabels();
+    }
+
+    function updateLabels() {
+      const initVal = parseFloat(portfolioValEl.value);
+      const drawVal = parseFloat(withdrawalValEl.value);
+      const drawPercent = initVal > 0 ? ((drawVal / initVal) * 100).toFixed(1) : '0.0';
+      el('portfolioValLabel').textContent = `$${initVal.toLocaleString()}`;
+      el('withdrawalValLabel').textContent = `$${drawVal.toLocaleString()} (${drawPercent}%)`;
+      el('inflationValLabel').textContent = `${parseFloat(inflationValEl.value).toFixed(1)}%`;
+      el('returnValLabel').textContent = `${parseFloat(returnValEl.value).toFixed(2)}%`;
+      el('horizonValLabel').textContent = `${parseInt(horizonValEl.value)}`;
+      el('iulCapLabel').textContent = `${parseFloat(iulCapEl.value).toFixed(1)}%`;
+      el('iulFloorLabel').textContent = `${parseFloat(iulFloorEl.value).toFixed(2)}%`;
+      el('iulParLabel').textContent = `${parseInt(iulParEl.value)}%`;
+    }
+
+    // ---------- Core engine ----------
+    function buildReturnPaths(normalReturn, totalYears) {
+      // 3-year shock block. Same multiset placed at the front (early) and back (late)
+      // so arithmetic AND geometric averages are identical across both market paths.
+      const shockBlock = [selectedShock / 100, -0.05, 0.05];
+
+      const earlyReturns = new Array(totalYears).fill(normalReturn);
+      const lateReturns  = new Array(totalYears).fill(normalReturn);
+
+      earlyReturns[0] = shockBlock[0];
+      earlyReturns[1] = shockBlock[1];
+      earlyReturns[2] = shockBlock[2];
+
+      // Late path: same three values, mirrored to the final 3 years
+      lateReturns[totalYears - 3] = shockBlock[0];
+      lateReturns[totalYears - 2] = shockBlock[1];
+      lateReturns[totalYears - 1] = shockBlock[2];
+
+      const steadyReturns = new Array(totalYears).fill(normalReturn);
+      return { earlyReturns, lateReturns, steadyReturns };
+    }
+
+    function applyIndexCrediting(marketReturn, capPct, floorPct, parPct) {
+      const credited = marketReturn * (parPct / 100);
+      return Math.max(floorPct / 100, Math.min(capPct / 100, credited));
+    }
+
+    function runSimulation(initialCapital, initialWithdrawal, inflationRate, returnSequence, useBuffer, totalYears) {
+      let dataPoints = [initialCapital];
+      let currentCapital = initialCapital;
+      let currentWithdrawal = initialWithdrawal;
+
+      let cashBuffer = 0;
+      if (useBuffer) {
+        const reserve = initialWithdrawal * 3;
+        currentCapital = initialCapital - reserve;
+        cashBuffer = reserve;
+      }
+
+      for (let y = 0; y < totalYears; y++) {
+        if (currentCapital <= 0 && cashBuffer <= 0) { dataPoints.push(0); continue; }
+
+        const annualReturn = returnSequence[y];
+        let amountToWithdraw = currentWithdrawal;
+
+        if (useBuffer) {
+          if (annualReturn < 0) {
+            if (cashBuffer >= amountToWithdraw) { cashBuffer -= amountToWithdraw; amountToWithdraw = 0; }
+            else { amountToWithdraw -= cashBuffer; cashBuffer = 0; }
+          } else {
+            const targetBuffer = currentWithdrawal * 3;
+            if (cashBuffer < targetBuffer && currentCapital > targetBuffer) {
+              const refill = Math.min(targetBuffer - cashBuffer, currentCapital * 0.05);
+              currentCapital -= refill; cashBuffer += refill;
+            }
+          }
+        }
+
+        currentCapital -= amountToWithdraw;
+        if (currentCapital < 0) currentCapital = 0;
+        currentCapital = currentCapital * (1 + annualReturn);
+
+        dataPoints.push(Math.round(currentCapital + cashBuffer));
+        currentWithdrawal = currentWithdrawal * (1 + inflationRate);
+      }
+      return dataPoints;
+    }
+
+    function calculateAll() {
+      const initialCapital = parseFloat(portfolioValEl.value);
+      const initialWithdrawal = parseFloat(withdrawalValEl.value);
+      const inflationRate = parseFloat(inflationValEl.value) / 100;
+      const normalReturn = parseFloat(returnValEl.value) / 100;
+      const useBuffer = bufferToggleEl.checked;
+      const useIul = iulToggleEl.checked;
+      const totalYears = parseInt(horizonValEl.value);
+      const cap = parseFloat(iulCapEl.value);
+      const floor = parseFloat(iulFloorEl.value);
+      const par = parseFloat(iulParEl.value);
+
+      const { earlyReturns, lateReturns, steadyReturns } = buildReturnPaths(normalReturn, totalYears);
+
+      // IUL path: SAME early-crash market sequence, but each year's return is floored/capped.
+      const iulReturns = earlyReturns.map(r => applyIndexCrediting(r, cap, floor, par));
+
+      const earlyData  = runSimulation(initialCapital, initialWithdrawal, inflationRate, earlyReturns, useBuffer, totalYears);
+      const lateData   = runSimulation(initialCapital, initialWithdrawal, inflationRate, lateReturns, useBuffer, totalYears);
+      const steadyData = runSimulation(initialCapital, initialWithdrawal, inflationRate, steadyReturns, false, totalYears);
+      const iulData    = useIul ? runSimulation(initialCapital, initialWithdrawal, inflationRate, iulReturns, false, totalYears) : null;
+
+      updateScoreboard(earlyData, lateData, iulData, totalYears, useIul);
+      updateProof(earlyReturns, lateReturns);
+      renderSimulationChart(earlyData, lateData, steadyData, iulData, totalYears, useIul);
+    }
+
+    function fmtMoney(v) {
+      if (Math.abs(v) >= 1000000) return `$${(v/1000000).toFixed(2)}M`;
+      return `$${Math.round(v).toLocaleString()}`;
+    }
+
+    function updateScoreboard(early, late, iul, totalYears, useIul) {
+      el('gapHorizonLabel').textContent = `Year ${totalYears}`;
+
+      function describe(series, outId, subId, goodMsg, badMsg, colorGood) {
+        const emptyYr = series.findIndex(v => v <= 0);
+        const out = el(outId), sub = el(subId);
+        if (emptyYr !== -1) {
+          out.textContent = `Runs out: Yr ${emptyYr}`;
+          out.className = "text-2xl font-black text-red-500";
+          sub.textContent = "Capital exhausted early.";
+        } else {
+          out.textContent = fmtMoney(series[totalYears]);
+          out.className = `text-2xl font-black ${colorGood}`;
+          sub.textContent = goodMsg;
+        }
+      }
+
+      describe(early, 'earlyOutcomeText', 'earlySubtext', "Survived, but lagged.", "", "text-yellow-500");
+      describe(late, 'lateOutcomeText', 'lateSubtext', "Early compounding cushion.", "", "text-green-500");
+
+      el('iulCard').style.opacity = useIul ? '1' : '0.4';
+      if (useIul && iul) {
+        describe(iul, 'iulOutcomeText', 'iulSubtext', "Floor avoided the loss years.", "", "text-amber-400");
+      } else {
+        el('iulOutcomeText').textContent = "Off";
+        el('iulOutcomeText').className = "text-2xl font-black text-gray-600";
+        el('iulSubtext').textContent = "Toggle on to compare.";
+      }
+
+      const diff = Math.abs(late[totalYears] - early[totalYears]);
+      el('gapOutcomeText').textContent = fmtMoney(diff);
+    }
+
+    function updateProof(earlyReturns, lateReturns) {
+      const arith = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+      const geo = arr => Math.pow(arr.reduce((a,b)=>a*(1+b),1), 1/arr.length) - 1;
+      const aE = arith(earlyReturns), aL = arith(lateReturns);
+      const gE = geo(earlyReturns), gL = geo(lateReturns);
+      const same = Math.abs(aE - aL) < 1e-9 && Math.abs(gE - gL) < 1e-9;
+      el('proofText').innerHTML =
+        `Both market paths share an identical arithmetic average of <strong class="text-white">${(aE*100).toFixed(2)}%</strong> ` +
+        `and geometric average of <strong class="text-white">${(gE*100).toFixed(2)}%</strong>. ` +
+        (same ? `Only the <em>order</em> of returns differs &mdash; that alone drives the gap above.`
+              : `(check: paths differ)`);
+    }
+
+    function renderSimulationChart(early, late, steady, iul, totalYears, useIul) {
+      const ctx = el('simulationChart').getContext('2d');
+      const labels = Array.from({ length: totalYears + 1 }, (_, i) => `Yr ${i}`);
+      if (chartInstance) chartInstance.destroy();
+
+      const datasets = [
+        { label: 'Early Crash (downturn yrs 1-3)', data: early, borderColor: '#EF4444',
+          backgroundColor: 'rgba(239,68,68,0.05)', borderWidth: 3, pointRadius: 0, tension: 0.2, fill: true },
+        { label: `Late Crash (downturn final 3 yrs)`, data: late, borderColor: '#10B981',
+          backgroundColor: 'rgba(16,185,129,0.05)', borderWidth: 3, pointRadius: 0, tension: 0.2, fill: true },
+        { label: 'Steady Returns (no shock)', data: steady, borderColor: '#3B82F6',
+          borderDash: [5,5], borderWidth: 2, pointRadius: 0, tension: 0.2, fill: false }
+      ];
+      if (useIul && iul) {
+        datasets.push({ label: 'Indexed / IUL (early crash + floor)', data: iul, borderColor: '#F59E0B',
+          backgroundColor: 'rgba(245,158,11,0.06)', borderWidth: 3, pointRadius: 0, tension: 0.2, fill: false });
+      }
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', labels: { color: '#9CA3AF', usePointStyle: true,
+              font: { family: 'Plus Jakarta Sans', size: 11, weight: '500' } } },
+            tooltip: { callbacks: { label: c => `${c.dataset.label}: $${c.raw.toLocaleString()}` } }
+          },
+          scales: {
+            y: { grid: { color: '#1F2937' }, ticks: { color: '#9CA3AF',
+              font: { family: 'Plus Jakarta Sans' },
+              callback: v => v >= 1000000 ? `$${(v/1000000).toFixed(1)}M` : `$${(v/1000).toFixed(0)}k` } },
+            x: { grid: { display: false }, ticks: { color: '#9CA3AF', maxTicksLimit: 16,
+              font: { family: 'Plus Jakarta Sans' } } }
+          }
+        }
+      });
+    }
+
+    // ---------- Narrative / client walkthrough ----------
+    const narrativeSteps = [
+      { title: "The setup",
+        body: "Two retirees start with the same nest egg, take the same inflation-adjusted income, and earn the same average market return over their retirement. The only difference: when the bad years happen. Watch the red and green lines." },
+      { title: "Same average, very different lives",
+        body: "Look at the proof banner below the chart — the Early Crash and Late Crash paths have the IDENTICAL arithmetic and geometric average return. Mathematically equal. Yet their ending balances are worlds apart." },
+      { title: "Why the early crash hurts so much",
+        body: "When a downturn hits early, you're selling shares at depressed prices to fund income. Those shares are gone — they can't participate in the recovery. This permanent loss is 'sequence of returns risk.'" },
+      { title: "The late crash barely matters",
+        body: "The green retiree compounded gains for decades before the same crash arrived. By then the portfolio is so large that the downturn just trims the top. Same returns, far better outcome — purely from timing luck." },
+      { title: "Removing the luck: the indexed floor",
+        body: "The amber line is an Indexed (IUL) strategy with the SAME unlucky early-crash timing — but a 0% floor. Down years credit zero instead of −25%. You give up some upside (the cap) in exchange for never participating in the loss years that devastate the early-crash portfolio." },
+      { title: "Now make it yours",
+        body: "Use the controls on the left. Change the crash severity, the withdrawal rate, the IUL cap and floor, or turn on the cash buffer. Show your client how protecting the early years changes everything. Hit Print to save a PDF for the meeting." }
+    ];
+
+    function toggleNarrative() {
+      narrativeActive = !narrativeActive;
+      el('narrativePanel').classList.toggle('hidden', !narrativeActive);
+      el('narrativeBtn').innerHTML = narrativeActive ? '✕ Close Walkthrough' : '🎬 Start Guided Walkthrough';
+      if (narrativeActive) { narrativeIndex = 0; renderNarrative(); el('narrativePanel').scrollIntoView({behavior:'smooth', block:'nearest'}); }
+    }
+    function narrativeStep(dir) {
+      narrativeIndex = Math.max(0, Math.min(narrativeSteps.length - 1, narrativeIndex + dir));
+      renderNarrative();
+    }
+    function renderNarrative() {
+      const s = narrativeSteps[narrativeIndex];
+      el('narrativeStepBadge').textContent = `Step ${narrativeIndex+1} of ${narrativeSteps.length}`;
+      const t = el('narrativeTitle'), b = el('narrativeBody');
+      t.textContent = s.title; b.textContent = s.body;
+      t.parentElement.parentElement.classList.remove('sorrs-fade'); void t.offsetWidth; t.parentElement.parentElement.classList.add('sorrs-fade');
+      el('narrativePrev').style.visibility = narrativeIndex === 0 ? 'hidden' : 'visible';
+      el('narrativeNext').textContent = narrativeIndex === narrativeSteps.length - 1 ? 'Done ✓' : 'Next →';
+      const dots = narrativeSteps.map((_, i) =>
+        `<span class="w-2 h-2 rounded-full ${i===narrativeIndex?'bg-blue-400':'bg-gray-600'}"></span>`).join('');
+      el('narrativeDots').innerHTML = dots;
+    }
+
+    // ---------- Init ----------
+    resetInputs();
+    updateLabels();
+    calculateAll();
+  </script>
+</body>
+</html>
